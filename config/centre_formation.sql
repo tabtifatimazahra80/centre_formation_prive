@@ -125,6 +125,21 @@ CREATE TABLE note (
   CONSTRAINT fk_note_stagiaire  FOREIGN KEY (idStagiaire)  REFERENCES stagiaire(idUtilisateur) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS presences (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    seance_id INT NOT NULL,
+    etudiant_id INT NOT NULL,
+    statut ENUM('present', 'absent', 'retard') NOT NULL DEFAULT 'present',
+    remarque VARCHAR(255) DEFAULT NULL,
+    date_enregistrement DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_modification DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_seance_etudiant (seance_id, etudiant_id),
+   CONSTRAINT fk_presences_seance
+        FOREIGN KEY (seance_id) REFERENCES seance(idSeance) ON DELETE CASCADE,
+    CONSTRAINT fk_presences_etudiant
+        FOREIGN KEY (etudiant_id) REFERENCES stagiaire(idUtilisateur) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- =====================================================
 -- DONNEES REELLES (groupe DIA_DEVOWFS_TS_203)
 -- Mot de passe de tous les comptes : Admin@123
@@ -143,7 +158,7 @@ INSERT INTO utilisateur (nom, prenom, email, telephone, motDePasse, statut, idRo
 ('GOUMIH',             'MOHAMED',    'goumih.mohamed@centre.ma',          NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 2),
 ('LAARAJ',             'SALAHEDDINE','laaraj.salaheddine@centre.ma',      NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 2),
 -- Stagiaires
-('EL-MANSOUR', 'HICHAM',            'elmansour.hicham@centre.ma',     NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 1),
+('EL-MANSOUR', 'HICHAM',            'elmansour.hicham@centre.ma',     NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 3),
 ('ABOULFARAJ',   'AYA',             'aboulfaraj.aya@centre.ma',       NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 3),
 ('EL MOUSSABIQ', 'MARWA',           'elmoussabiq.marwa@centre.ma',    NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 3),
 ('EL MOUSSABIQ', 'SAFAE',           'elmoussabiq.safae@centre.ma',    NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 3),
