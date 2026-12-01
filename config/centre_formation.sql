@@ -2,7 +2,7 @@
 -- Centre de formation : base de donnees (MySQL / MariaDB)
 -- Conforme au diagramme (role, utilisateur, stagiaire,
 -- administrateur, formateur, groupe, module, programmer,
--- seance, cours, evaluation, presence, note)
+-- seance, cours, evaluation, presences, note)
 -- =====================================================
 
 DROP DATABASE IF EXISTS db_centre_formation;
@@ -42,13 +42,14 @@ CREATE TABLE groupe (
 
 -- idGroupe accepte NULL : un stagiaire ajouté depuis le formulaire
 -- (sans groupe) est enregistré sans groupe ; l'affectation se fait plus tard.
+-- ON DELETE SET NULL : si un groupe est supprimé, le stagiaire passe sans groupe.
 CREATE TABLE stagiaire (
   idUtilisateur  INT PRIMARY KEY,
   numInscription VARCHAR(50) NOT NULL UNIQUE,
   dateNaissance  DATE,
   idGroupe       INT NULL,
   CONSTRAINT fk_stagiaire_utilisateur FOREIGN KEY (idUtilisateur) REFERENCES utilisateur(idUtilisateur) ON DELETE CASCADE,
-  CONSTRAINT fk_stagiaire_groupe      FOREIGN KEY (idGroupe)      REFERENCES groupe(idGroupe)
+  CONSTRAINT fk_stagiaire_groupe      FOREIGN KEY (idGroupe)      REFERENCES groupe(idGroupe) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE administrateur (
@@ -90,17 +91,7 @@ CREATE TABLE seance (
   idFormateur INT NOT NULL,
   CONSTRAINT fk_seance_module    FOREIGN KEY (idModule)    REFERENCES module(idModule),
   CONSTRAINT fk_seance_groupe    FOREIGN KEY (idGroupe)    REFERENCES groupe(idGroupe),
-  CONSTRAINT fk_seance_formateur FOREIGN KEY (idFormateur) REFERENCES formateur(idUtilisateur)
-) ENGINE=InnoDB;
-
-CREATE TABLE presence (
-  idPresence     INT AUTO_INCREMENT PRIMARY KEY,
-  statutPresence ENUM('Present','Absent') NOT NULL,
-  idStagiaire    INT NOT NULL,
-  idSeance       INT NOT NULL,
-  UNIQUE (idStagiaire, idSeance),
-  CONSTRAINT fk_presence_stagiaire FOREIGN KEY (idStagiaire) REFERENCES stagiaire(idUtilisateur) ON DELETE CASCADE,
-  CONSTRAINT fk_presence_seance    FOREIGN KEY (idSeance)    REFERENCES seance(idSeance) ON DELETE CASCADE
+  CONSTRAINT fk_seance_formateur FOREIGN KEY (idFormateur) REFERENCES formateur(idUtilisateur) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE evaluation (
@@ -125,6 +116,7 @@ CREATE TABLE note (
   CONSTRAINT fk_note_stagiaire  FOREIGN KEY (idStagiaire)  REFERENCES stagiaire(idUtilisateur) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- Table unique de présence (remplace l'ancien doublon 'presence')
 CREATE TABLE IF NOT EXISTS presences (
     id INT AUTO_INCREMENT PRIMARY KEY,
     seance_id INT NOT NULL,
@@ -134,7 +126,7 @@ CREATE TABLE IF NOT EXISTS presences (
     date_enregistrement DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     date_modification DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_seance_etudiant (seance_id, etudiant_id),
-   CONSTRAINT fk_presences_seance
+    CONSTRAINT fk_presences_seance
         FOREIGN KEY (seance_id) REFERENCES seance(idSeance) ON DELETE CASCADE,
     CONSTRAINT fk_presences_etudiant
         FOREIGN KEY (etudiant_id) REFERENCES stagiaire(idUtilisateur) ON DELETE CASCADE
