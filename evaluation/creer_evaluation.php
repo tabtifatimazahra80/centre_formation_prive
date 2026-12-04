@@ -1,9 +1,11 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 /** @var PDO $pdo */
+$pdo = db();
 
 $message = "";
 $idFormateur = $_SESSION['idUtilisateur'] ?? 2;
@@ -48,7 +50,7 @@ $groupes = $pdo->query("SELECT idGroupe, codeGroupe FROM groupe")->fetchAll();
 <head>
     <meta charset="UTF-8">
     <title>Créer une évaluation</title>
-    <link rel="stylesheet" href="style2.css">
+    <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body>
 <div class="container">
@@ -102,7 +104,7 @@ $groupes = $pdo->query("SELECT idGroupe, codeGroupe FROM groupe")->fetchAll();
     </form>
 
     <br>
-    <a href="saisir_notes.php">Saisir les notes</a> |
+    <a href="saisirNote.php">Saisir les notes</a>
     <a href="../accueil.php">Accueil</a>
 </div>
 </body>

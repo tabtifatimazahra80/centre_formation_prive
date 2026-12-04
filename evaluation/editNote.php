@@ -1,9 +1,11 @@
 <?php
 session_start();
 require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 /** @var PDO $pdo */
+$pdo = db();
 
 $message = "";
 
@@ -56,7 +58,7 @@ if ($selected_eval > 0) {
 <head>
     <meta charset="UTF-8">
     <title>Modifier les notes</title>
-    <link rel="stylesheet" href="style2.css">
+    <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body>
     <div class="container">
@@ -64,7 +66,7 @@ if ($selected_eval > 0) {
         <?= $message ?>
 
         <!-- Filtre par évaluation -->
-        <form method="GET" action="modifier_notes.php">
+        <form method="GET" action="editNote.php">
             <label for="id_evaluation">Filtrer par évaluation :</label>
             <select name="id_evaluation" id="id_evaluation" onchange="this.form.submit()" required>
                 <option value="">-- Sélectionner --</option>
@@ -92,7 +94,7 @@ if ($selected_eval > 0) {
                         <tr>
                             <td><?= htmlspecialchars($row['nom'] . ' ' . $row['prenom']) ?></td>
                             <td>
-                                <form id="<?= $formId ?>" method="POST" action="modifier_notes.php">
+                                <form id="<?= $formId ?>" method="POST" action="editNote.php">
                                     <input type="hidden" name="id_evaluation" value="<?= $selected_eval ?>">
                                     <input type="hidden" name="id_note" value="<?= (int)$row['id_note'] ?>">
                                 </form>
@@ -119,6 +121,7 @@ if ($selected_eval > 0) {
         <?php endif; ?>
 
         <br>
+        <a href="saisirNote.php<?= $selected_eval > 0 ? '?id_evaluation=' . $selected_eval : '' ?>">Saisir les notes</a> |
         <a href="../accueil.php">Retour à l'accueil</a>
     </div>
 </body>
