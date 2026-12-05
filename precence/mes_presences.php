@@ -1,91 +1,140 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/config.php';
+declare(strict_types=1);
 
-/** @var PDO $pdo */
+require_once __DIR__ . '/../includes/auth.php';
 
-if (!isset($pdo)) {
-    if (isset($conn) && $conn instanceof PDO) {
-        $pdo = $conn;
-    } elseif (isset($bdd) && $bdd instanceof PDO) {
-        $pdo = $bdd;
-    }
+$utilisateur = exiger_connexion();
+$pdo = db();
+
+$idEtudiant = (int) ($utilisateur['idUtilisateur'] ?? $utilisateur['id'] ?? 0);
+
+if ($idEtudiant <= 0 && !empty($utilisateur['email'])) {
+    $stmtU = $pdo->prepare('SELECT idUtilisateur FROM utilisateur WHERE email = :email LIMIT 1');
+    $stmtU->execute([':email' => (string) $utilisateur['email']]);
+    $idEtudiant = (int) ($stmtU->fetchColumn() ?: 0);
 }
 
-$role = strtolower($_SESSION['role'] ?? '');
-if (!isset($_SESSION['user_id']) || !in_array($role, ['etudiant', 'stagiaire'], true)) {
-    header('Location: ../login.php');
-    exit;
-}
-
-$etudiantId = (int)$_SESSION['user_id'];
-
-$stmtAll = $pdo->prepare("
-    SELECT m.intitule AS titre, s.dateSeance AS date_seance, p.statut, p.remarque
+$sql = "
+    SELECT
+        p.id,
+        p.statut,
+        p.remarque,
+        p.date_enregistrement,
+        s.dateSeance,
+        s.typeSeance,
+        m.codeModule,
+        m.intitule AS nomModule,
+        g.codeGroupe
     FROM presences p
-    INNER JOIN seance s ON s.idSeance = p.seance_id
-    INNER JOIN module m ON m.idModule = s.idModule
+    INNER JOIN seance s
+        ON s.idSeance = p.seance_id
+    INNER JOIN module m
+        ON m.idModule = s.idModule
+    INNER JOIN groupe g
+        ON g.idGroupe = s.idGroupe
     WHERE p.etudiant_id = :etudiant_id
-    ORDER BY s.dateSeance DESC
-");
-$stmtAll->execute(['etudiant_id' => $etudiantId]);
-$historique = $stmtAll->fetchAll(PDO::FETCH_ASSOC);
+    ORDER BY s.dateSeance DESC, p.id DESC
+";
 
-$total = count($historique);
-$presents = 0;
-$absents = 0;
-$retards = 0;
+$stmt = $pdo->prepare($sql);
+$stmt->execute([':etudiant_id' => $idEtudiant]);
+$lignes = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-foreach ($historique as $ligne) {
-    if ($ligne['statut'] === 'present') {
-        $presents++;
-    } elseif ($ligne['statut'] === 'absent') {
-        $absents++;
-    } elseif ($ligne['statut'] === 'retard') {
-        $retards++;
+$totalSeances = count($lignes);
+$nbPresent = 0;
+$nbAbsent = 0;
+$nbRetard = 0;
+
+foreach ($lignes as $l) {
+    $st = strtolower(trim((string) ($l['statut'] ?? '')));
+    if ($st === 'present') {
+        $nbPresent++;
+    } elseif ($st === 'absent') {
+        $nbAbsent++;
+    } elseif ($st === 'retard') {
+        $nbRetard++;
     }
 }
 
-$taux = $total > 0 ? round(($presents / $total) * 100, 1) : 100;
+$titrePage = 'Mes présences';
+$pageActive = 'mes_presences';
+
+require __DIR__ . '/../includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <title>Mes présences</title>
-</head>
-<body>
-    <h2>Mes présences</h2>
 
-    <ul>
-        <li>Total séances : <strong><?= $total ?></strong></li>
-        <li>Présent : <strong><?= $presents ?></strong></li>
-        <li>Absent : <strong><?= $absents ?></strong></li>
-        <li>Retard : <strong><?= $retards ?></strong></li>
-        <li>Assiduité : <strong><?= $taux ?> %</strong></li>
-    </ul>
+<div class="entete-page">
+    <h1>Mes présences</h1>
+    <a class="btn btn-contour" href="<?= e(url('accueil.php')) ?>">Retour à l'accueil</a>
+</div>
 
-    <table border="1" cellpadding="6">
-        <tr>
-            <th>Séance</th>
-            <th>Date</th>
-            <th>Statut</th>
-            <th>Remarque</th>
-        </tr>
-        <?php if (empty($historique)): ?>
+<div class="cartes-resume">
+    <div class="carte">
+        <strong>Total séances</strong>
+        <div style="font-size: 1.5rem; margin-top: 0.25rem;"><?= $totalSeances ?></div>
+    </div>
+    <div class="carte">
+        <strong>Présent</strong>
+        <div style="font-size: 1.5rem; margin-top: 0.25rem;"><?= $nbPresent ?></div>
+    </div>
+    <div class="carte">
+        <strong>Absent</strong>
+        <div style="font-size: 1.5rem; margin-top: 0.25rem;"><?= $nbAbsent ?></div>
+    </div>
+    <div class="carte">
+        <strong>Retard</strong>
+        <div style="font-size: 1.5rem; margin-top: 0.25rem;"><?= $nbRetard ?></div>
+    </div>
+</div>
+
+<div class="defilement-horizontal">
+    <table class="tableau">
+        <thead>
             <tr>
-                <td colspan="4">Aucune présence enregistrée.</td>
+                <th>Date de séance</th>
+                <th>Module</th>
+                <th>Groupe</th>
+                <th>Type</th>
+                <th>Statut</th>
+                <th>Remarque</th>
             </tr>
-        <?php else: ?>
-            <?php foreach ($historique as $ligne): ?>
+        </thead>
+        <tbody>
+            <?php if ($lignes === []): ?>
                 <tr>
-                    <td><?= htmlspecialchars($ligne['titre']) ?></td>
-                    <td><?= htmlspecialchars($ligne['date_seance']) ?></td>
-                    <td><?= htmlspecialchars(ucfirst($ligne['statut'])) ?></td>
-                    <td><?= htmlspecialchars($ligne['remarque'] ?? '-') ?></td>
+                    <td colspan="6" class="vide">Aucune présence enregistrée pour le moment.</td>
                 </tr>
-            <?php endforeach; ?>
-        <?php endif; ?>
+            <?php else: ?>
+                <?php foreach ($lignes as $ligne): ?>
+                    <?php
+                    $dateFmt = '-';
+                    if (!empty($ligne['dateSeance'])) {
+                        try {
+                            $dateFmt = (new DateTimeImmutable((string) $ligne['dateSeance']))->format('d/m/Y H:i');
+                        } catch (Throwable $e) {
+                            $dateFmt = (string) $ligne['dateSeance'];
+                        }
+                    }
+                    $moduleLabel = trim(((string) ($ligne['codeModule'] ?? '')) . ' - ' . ((string) ($ligne['nomModule'] ?? '')), ' -');
+                    $st = strtolower(trim((string) ($ligne['statut'] ?? '')));
+                    $stLabel = match ($st) {
+                        'present' => 'Présent',
+                        'absent' => 'Absent',
+                        'retard' => 'Retard',
+                        default => (string) ($ligne['statut'] ?? '-'),
+                    };
+                    ?>
+                    <tr>
+                        <td><?= e($dateFmt) ?></td>
+                        <td><?= e($moduleLabel !== '' ? $moduleLabel : '-') ?></td>
+                        <td><?= e((string) ($ligne['codeGroupe'] ?? '-')) ?></td>
+                        <td><?= e((string) ($ligne['typeSeance'] ?? 'Presentiel')) ?></td>
+                        <td><?= e($stLabel) ?></td>
+                        <td><?= e(($ligne['remarque'] ?? '') !== '' ? (string) $ligne['remarque'] : '-') ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            <?php endif; ?>
+        </tbody>
     </table>
-</body>
-</html>
+</div>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>

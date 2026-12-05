@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 class SeanceRepository
 {
@@ -6,12 +7,14 @@ class SeanceRepository
 
     public function __construct(PDO $pdo)
     {
-        $this->pdo = $pdo;
+        $this->pdo =$pdo;
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     }
 
-    // Requête commune pour récupérer les informations d'une séance
-    private function requeteSeances(): string
+    private function requeteSeances(string $where = ''): string
     {
+        $condition = $where !== '' ? "WHERE $where" : '';
+
         return "
             SELECT
                 s.idSeance,
@@ -43,43 +46,70 @@ class SeanceRepository
 
             INNER JOIN utilisateur u
                 ON f.idUtilisateur = u.idUtilisateur
+
+            $condition
         ";
     }
 
-
-    // Afficher toutes les séances
-    public function lister(): array
+    public function lister(?int $idGroupe = null, ?int $idModule = null): array
     {
-        $sql = $this->requeteSeances() . "
-            ORDER BY s.dateSeance DESC
+        $conditions = [];$params = [];
+
+        if ($idGroupe !== null && $idGroupe > 0) {$conditions[] = 's.idGroupe = :idGroupe';
+            $params[':idGroupe'] =$idGroupe;
+        }
+
+        if ($idModule !== null && $idModule > 0) {$conditions[] = 's.idModule = :idModule';
+            $params[':idModule'] =$idModule;
+        }
+
+        $whereSql =$conditions !== [] ? implode(' AND ', $conditions) : '';$sql = $this->requeteSeances($whereSql) . "
+            ORDER BY s.dateSeance DESC, s.idSeance DESC
         ";
 
-        $stmt = $this->pdo->query($sql);
+        if ($params === []) {$stmt = $this->pdo->query($sql);
+            return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function parGroupe(int $idGroupe): array
+    {
+        if ($idGroupe <= 0) {
+            return [];
+        }
+        return $this->lister($idGroupe, null);
+    }
 
-    // Trouver une séance par son ID
+    public function parModule(int $idModule): array
+    {
+        if ($idModule <= 0) {
+            return [];
+        }
+        return $this->lister(null,$idModule);
+    }
+
     public function trouver(int $id): ?array
     {
-        $sql = $this->requeteSeances() . "
-            WHERE s.idSeance = :id
-        ";
+        if ($id <= 0) {
+            return null;
+        }
+
+        $sql =$this->requeteSeances('s.idSeance = :id') . '
+            LIMIT 1
+        ';
 
         $stmt = $this->pdo->prepare($sql);
-
-        $stmt->execute([
-            ':id' => $id
-        ]);
-
-        $seance = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->execute([':id' =>$id]);
+        $seance =$stmt->fetch(PDO::FETCH_ASSOC);
 
         return $seance ?: null;
     }
 
-
-    // Ajouter une séance
     public function creer(array $donnees): bool
     {
         $sql = "
@@ -112,10 +142,12 @@ class SeanceRepository
         ]);
     }
 
-
-    // Modifier une séance
-    public function modifier(int $id, array $donnees): bool
+    public function modifier(int $id, array$donnees): bool
     {
+        if ($id <= 0) {
+            return false;
+        }
+
         $sql = "
             UPDATE seance
             SET
@@ -140,24 +172,21 @@ class SeanceRepository
         ]);
     }
 
-
-    // Supprimer une séance
     public function supprimer(int $id): bool
     {
+        if ($id <= 0) {
+            return false;
+        }
+
         $sql = "
             DELETE FROM seance
             WHERE idSeance = :id
         ";
 
         $stmt = $this->pdo->prepare($sql);
-
-        return $stmt->execute([
-            ':id' => $id
-        ]);
+        return $stmt->execute([':id' =>$id]);
     }
 
-
-    // Récupérer les groupes actifs
     public function groupesActifs(): array
     {
         $sql = "
@@ -174,12 +203,9 @@ class SeanceRepository
         ";
 
         $stmt = $this->pdo->query($sql);
-
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
-
-    // Récupérer les modules disponibles
     public function modulesDisponibles(): array
     {
         $sql = "
@@ -194,12 +220,9 @@ class SeanceRepository
         ";
 
         $stmt = $this->pdo->query($sql);
-
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
-
-    // Récupérer les formateurs actifs
     public function formateursActifs(): array
     {
         $sql = "
@@ -219,47 +242,43 @@ class SeanceRepository
         ";
 
         $stmt = $this->pdo->query($sql);
-
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
-
-    // Récupérer les étudiants d'une séance avec leur présence
     public function etudiantsParSeance(int $idSeance): array
     {
+        if ($idSeance <= 0) {
+            return [];
+        }
+
         $sql = "
             SELECT
-                u.idUtilisateur,
+                st.idUtilisateur AS idStagiaire,
+                st.idUtilisateur,
+                st.numInscription,
+                st.idGroupe,
                 u.nom,
                 u.prenom,
                 u.email,
-                st.numInscription,
-                p.statutPresence
-
-            FROM seance se
-
+                COALESCE(p.id, 0) AS idPresence,
+                COALESCE(p.statut, 'present') AS statutPresence,
+                COALESCE(p.remarque, '') AS remarque
+            FROM seance s
             INNER JOIN stagiaire st
-                ON st.idGroupe = se.idGroupe
-
+                ON st.idGroupe = s.idGroupe
             INNER JOIN utilisateur u
                 ON u.idUtilisateur = st.idUtilisateur
-
-            LEFT JOIN presence p
-                ON p.idStagiaire = st.idUtilisateur
-                AND p.idSeance = se.idSeance
-
-            WHERE se.idSeance = :idSeance
-
+            LEFT JOIN presences p
+                ON p.seance_id = s.idSeance
+                AND p.etudiant_id = st.idUtilisateur
+            WHERE s.idSeance = :idSeance
+              AND u.statut = 'actif'
             ORDER BY u.nom ASC, u.prenom ASC
         ";
 
         $stmt = $this->pdo->prepare($sql);
-
-        $stmt->execute([
-            ':idSeance' => $idSeance
-        ]);
+        $stmt->execute([':idSeance' =>$idSeance]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
-
 }
