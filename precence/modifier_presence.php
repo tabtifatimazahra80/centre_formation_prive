@@ -1,95 +1,155 @@
 <?php
-session_start();
-require_once __DIR__ . '/../config/config.php';
+declare(strict_types=1);
 
-/** @var PDO $pdo */
+ini_set('display_errors', '1');
+ini_set('display_startup_errors', '1');
+error_reporting(E_ALL);
 
-if (!isset($pdo)) {
-    if (isset($conn) && $conn instanceof PDO) {
-        $pdo = $conn;
-    } elseif (isset($bdd) && $bdd instanceof PDO) {
-        $pdo = $bdd;
+require_once __DIR__ . '/../includes/auth.php';
+
+$utilisateur = exiger_connexion();
+$role = strtolower(trim((string) ($utilisateur['role'] ?? $utilisateur['typeRole'] ?? '')));
+
+if (!in_array($role, ['administrateur', 'formateur'], true)) {
+    rediriger('accueil.php');
+}
+
+$pdo = db();
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+$tablePresences = 'presences';
+try {
+    $checkTab = $pdo->query("SHOW TABLES LIKE 'presences'");
+    if (!$checkTab || $checkTab->rowCount() === 0) {
+        $checkTab2 = $pdo->query("SHOW TABLES LIKE 'presence'");
+        if ($checkTab2 && $checkTab2->rowCount() > 0) {
+            $tablePresences = 'presence';
+        }
     }
+} catch (Throwable $e) {
+    $tablePresences = 'presences';
 }
 
-if (!isset($_SESSION['user_id']) || strtolower($_SESSION['role'] ?? '') !== 'formateur') {
-    header('Location: ../login.php');
-    exit;
-}
+$cols = $pdo->query("DESCRIBE `$tablePresences`")->fetchAll(PDO::FETCH_COLUMN);
+$pkCol = in_array('idPresence', $cols, true) ? 'idPresence' : 'id';
+$colSeance = in_array('idSeance', $cols, true) ? 'idSeance' : 'seance_id';
+$colEtudiant = in_array('idStagiaire', $cols, true)
+    ? 'idStagiaire'
+    : (in_array('idUtilisateur', $cols, true) ? 'idUtilisateur' : 'etudiant_id');
+$colStatut = in_array('statutPresence', $cols, true) ? 'statutPresence' : 'statut';
+$hasRemarque = in_array('remarque', $cols, true);
 
-$formateurId = (int)$_SESSION['user_id'];
-$presenceId = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$presenceId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT) ?: 0;
 $message = '';
 
-$stmt = $pdo->prepare("
-    SELECT p.*, u.nom, u.prenom, m.intitule AS titre, s.dateSeance AS date_seance, s.idSeance AS seance_id
-    FROM presences p
-    INNER JOIN utilisateur u ON u.idUtilisateur = p.etudiant_id
-    INNER JOIN seance s ON s.idSeance = p.seance_id
-    INNER JOIN module m ON m.idModule = s.idModule
-    WHERE p.id = :id AND s.idFormateur = :formateur_id
-");
-$stmt->execute([
-    'id'           => $presenceId,
-    'formateur_id' => $formateurId
-]);
+$joinEtudiant = $colEtudiant === 'idStagiaire'
+    ? 'LEFT JOIN stagiaire st ON st.idStagiaire = p.idStagiaire LEFT JOIN utilisateur u ON u.idUtilisateur = st.idUtilisateur'
+    : "LEFT JOIN utilisateur u ON u.idUtilisateur = p.`$colEtudiant`";
+
+$sql = "SELECT p.*,
+               COALESCE(u.nom, '') AS nom,
+               COALESCE(u.prenom, '') AS prenom,
+               COALESCE(m.intitule, m.nomModule, m.nom, '') AS titreModule,
+               s.dateSeance,
+               s.idSeance AS seanceId
+        FROM `$tablePresences` p
+        LEFT JOIN seance s ON s.idSeance = p.`$colSeance`
+        LEFT JOIN module m ON m.idModule = s.idModule
+        $joinEtudiant
+        WHERE p.`$pkCol` = :id
+        LIMIT 1";
+
+$stmt = $pdo->prepare($sql);
+$stmt->execute(['id' => $presenceId]);
 $presence = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$presence) {
-    die("Présence introuvable.");
+    $titrePage = 'Modifier une présence';
+    $pageActive = 'presences';
+    require __DIR__ . '/../includes/header.php';
+    echo '<div class="alerte alerte-erreur">Présence introuvable.</div>';
+    require __DIR__ . '/../includes/footer.php';
+    exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nouveauStatut = $_POST['statut'] ?? 'present';
-    $nouvelleRemarque = trim($_POST['remarque'] ?? '');
+    csrf_verifier();
 
-    $stmtUpdate = $pdo->prepare("
-        UPDATE presences
-        SET statut = :statut, remarque = :remarque
-        WHERE id = :id
-    ");
-    $stmtUpdate->execute([
-        'statut'   => $nouveauStatut,
-        'remarque' => $nouvelleRemarque !== '' ? $nouvelleRemarque : null,
-        'id'       => $presenceId
-    ]);
+    $nouveauStatut = match (strtolower(trim((string) ($_POST['statut'] ?? 'present')))) {
+        'present', 'présent' => 'Present',
+        'absent' => 'Absent',
+        'retard' => 'Retard',
+        default => 'Present',
+    };
+    $nouvelleRemarque = trim((string) ($_POST['remarque'] ?? ''));
 
-    $presence['statut'] = $nouveauStatut;
-    $presence['remarque'] = $nouvelleRemarque;
-    $message = "Présence modifiée !";
+    if ($hasRemarque) {
+        $stmtUpd = $pdo->prepare(
+            "UPDATE `$tablePresences` SET `$colStatut` = :statut, remarque = :remarque WHERE `$pkCol` = :id"
+        );
+        $stmtUpd->execute([
+            'statut'   => $nouveauStatut,
+            'remarque' => $nouvelleRemarque !== '' ? $nouvelleRemarque : null,
+            'id'       => $presenceId,
+        ]);
+        $presence['remarque'] = $nouvelleRemarque;
+    } else {
+        $stmtUpd = $pdo->prepare(
+            "UPDATE `$tablePresences` SET `$colStatut` = :statut WHERE `$pkCol` = :id"
+        );
+        $stmtUpd->execute([
+            'statut' => $nouveauStatut,
+            'id'     => $presenceId,
+        ]);
+    }
+
+    $presence[$colStatut] = $nouveauStatut;
+    $message = 'Présence mise à jour avec succès.';
 }
+
+$statutCourant = strtolower((string) ($presence[$colStatut] ?? 'present'));
+$titrePage = 'Modifier une présence';
+$pageActive = 'presences';
+
+require __DIR__ . '/../includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <title>Modifier une présence</title>
-</head>
-<body>
-    <h2>Modifier une présence</h2>
 
-    <p><strong>Stagiaire :</strong> <?= htmlspecialchars($presence['nom'] . ' ' . $presence['prenom']) ?></p>
-    <p><strong>Séance :</strong> <?= htmlspecialchars($presence['titre'] . ' - ' . $presence['date_seance']) ?></p>
+<div class="entete-page">
+    <h1>Modifier une présence</h1>
+    <a class="btn btn-contour" href="<?= e(url('precence/enregistrer_presences.php?seance_id=' . (int) ($presence['seanceId'] ?? 0))) ?>">
+        Retour
+    </a>
+</div>
 
-    <?php if ($message !== ''): ?>
-        <p style="color: green;"><?= htmlspecialchars($message) ?></p>
-    <?php endif; ?>
+<?php if ($message !== ''): ?>
+    <div class="alerte alerte-succes"><?= e($message) ?></div>
+<?php endif; ?>
+
+<div class="carte">
+    <p><strong>Étudiant :</strong> <?= e(trim(((string) ($presence['nom'] ?? '')) . ' ' . ((string) ($presence['prenom'] ?? '')))) ?></p>
+    <p><strong>Séance :</strong> <?= e(((string) ($presence['titreModule'] ?? '')) . ' - ' . ((string) ($presence['dateSeance'] ?? ''))) ?></p>
 
     <form method="POST">
-        <label>Statut :</label>
-        <select name="statut">
-            <option value="present" <?= $presence['statut'] === 'present' ? 'selected' : '' ?>>Présent</option>
-            <option value="absent" <?= $presence['statut'] === 'absent' ? 'selected' : '' ?>>Absent</option>
-            <option value="retard" <?= $presence['statut'] === 'retard' ? 'selected' : '' ?>>Retard</option>
-        </select>
-        <br><br>
+        <?= csrf_champ() ?>
 
-        <label>Remarque :</label>
-        <input type="text" name="remarque" value="<?= htmlspecialchars($presence['remarque'] ?? '') ?>">
-        <br><br>
+        <div class="champ">
+            <label for="statut">Statut :</label>
+            <select name="statut" id="statut">
+                <option value="Present" <?= $statutCourant === 'present' ? 'selected' : '' ?>>Présent</option>
+                <option value="Absent" <?= $statutCourant === 'absent' ? 'selected' : '' ?>>Absent</option>
+                <option value="Retard" <?= $statutCourant === 'retard' ? 'selected' : '' ?>>Retard</option>
+            </select>
+        </div>
 
-        <button type="submit">Enregistrer</button>
-        <a href="enregistrer_presences.php?seance_id=<?= (int)$presence['seance_id'] ?>">Retour</a>
+        <?php if ($hasRemarque): ?>
+            <div class="champ">
+                <label for="remarque">Remarque :</label>
+                <input type="text" name="remarque" id="remarque" value="<?= e((string) ($presence['remarque'] ?? '')) ?>">
+            </div>
+        <?php endif; ?>
+
+        <button type="submit" class="btn btn-primaire">Enregistrer la modification</button>
     </form>
-</body>
-</html>
+</div>
+
+<?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 /**
  * Menu latéral selon le rôle.
@@ -6,7 +7,12 @@
  */
 function menu_pour_role(string $role): array
 {
-    switch ($role) {
+    $roleNormalise = strtolower(trim($role));
+    if (in_array($roleNormalise, ['etudiant', 'étudiant'], true)) {
+        $roleNormalise = 'stagiaire';
+    }
+
+    switch ($roleNormalise) {
         case 'administrateur':
             return [
                 ['cle' => 'accueil',    'libelle' => 'Tableau de bord', 'page' => 'accueil.php'],
@@ -15,20 +21,21 @@ function menu_pour_role(string $role): array
                 ['cle' => 'groupes',    'libelle' => 'Groupes',         'page' => 'groupes/liste.php', 'description' => 'Gérer les groupes'],
                 ['cle' => 'modules',    'libelle' => 'Modules',         'page' => 'a_venir.php?r=modules', 'description' => 'Gérer les modules'],
                 ['cle' => 'seances',    'libelle' => 'Séances',         'page' => 'seances/listes.php', 'description' => 'Gérer les séances'],
+                ['cle' => 'presences',  'libelle' => 'Présences',       'page' => 'precence/enregistrer_presences.php', 'description' => 'Gérer les présences'],
             ];
 
         case 'formateur':
             return [
                 ['cle' => 'mes_groupes', 'libelle' => 'Mes groupes et modules', 'page' => 'formateur/mes_groupes.php'],
-                ['cle' => 'seances',     'libelle' => 'Séances',                'page' => 'a_venir.php?r=seances'],
-                ['cle' => 'presences',   'libelle' => 'Présences',              'page' => 'a_venir.php?r=presences'],
+                ['cle' => 'seances',     'libelle' => 'Séances',                'page' => 'seances/listes.php'],
+                ['cle' => 'presences',   'libelle' => 'Présences',              'page' => 'precence/enregistrer_presences.php'],
                 ['cle' => 'evaluations', 'libelle' => 'Évaluations',            'page' => 'evaluation/creer_evaluation.php'],
             ];
 
         case 'stagiaire':
             return [
                 ['cle' => 'informations', 'libelle' => 'Mes informations', 'page' => 'a_venir.php?r=informations'],
-                ['cle' => 'presences',    'libelle' => 'Mes présences',    'page' => 'a_venir.php?r=presences'],
+                ['cle' => 'presences',    'libelle' => 'Mes présences',    'page' => 'precence/mes_presences.php'],
                 ['cle' => 'resultats',    'libelle' => 'Mes résultats',    'page' => 'a_venir.php?r=resultats'],
             ];
 
