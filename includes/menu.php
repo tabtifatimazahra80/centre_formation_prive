@@ -19,7 +19,7 @@ function menu_pour_role(string $role): array
                 ['cle' => 'etudiants',  'libelle' => 'Étudiants',       'page' => 'etudiants/liste.php', 'description' => 'Gérer les étudiants'],
                 ['cle' => 'formateurs', 'libelle' => 'Formateurs',      'page' => 'formateurs/liste.php', 'description' => 'Gérer les formateurs'],
                 ['cle' => 'groupes',    'libelle' => 'Groupes',         'page' => 'groupes/liste.php', 'description' => 'Gérer les groupes'],
-                ['cle' => 'modules',    'libelle' => 'Modules',         'page' => 'a_venir.php?r=modules', 'description' => 'Gérer les modules'],
+                ['cle' => 'modules',    'libelle' => 'Modules',         'page' => 'modules/liste.php', 'description' => 'Gérer les modules'],
                 ['cle' => 'seances',    'libelle' => 'Séances',         'page' => 'seances/listes.php', 'description' => 'Gérer les séances'],
                 ['cle' => 'presences',  'libelle' => 'Présences',       'page' => 'precence/enregistrer_presences.php', 'description' => 'Gérer les présences'],
             ];
