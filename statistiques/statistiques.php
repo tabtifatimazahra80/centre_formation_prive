@@ -8,8 +8,22 @@ require_once __DIR__ . '/../includes/menu.php';
 $utilisateur = exiger_connexion();
 $pdo = db();
 
-$role = (string) ($utilisateur['role'] ?? '');
-$idFormateur = (int) ($utilisateur['id'] ?? $utilisateur['idUtilisateur'] ?? $_SESSION['user_id'] ?? 0);
+$role = strtolower(trim((string) ($utilisateur['role'] ?? $_SESSION['role'] ?? '')));
+
+$idFormateur = (int) (
+    $utilisateur['idUtilisateur']
+    ?? $utilisateur['id']
+    ?? $_SESSION['idUtilisateur']
+    ?? $_SESSION['user_id']
+    ?? $_SESSION['id']
+    ?? 0
+);
+
+if ($idFormateur <= 0 && !empty($utilisateur['email'])) {
+    $stmtU = $pdo->prepare('SELECT idUtilisateur FROM utilisateur WHERE email = :email LIMIT 1');
+    $stmtU->execute([':email' => (string) $utilisateur['email']]);
+    $idFormateur = (int) ($stmtU->fetchColumn() ?: 0);
+}
 
 // 1. Statistiques générales (Administrateur)
 $nbEtudiants = 0;
@@ -39,13 +53,16 @@ if ($role === 'administrateur') {
     $nbModules    = (int) $pdo->query('SELECT COUNT(*) FROM module')->fetchColumn();
 
     $stmt = $pdo->query('SELECT statut, COUNT(*) AS total FROM presences GROUP BY statut');
-    foreach ($stmt->fetchAll() as $ligne) {
-        if ($ligne['statut'] === 'present') {
-            $nbPresents = (int) $ligne['total'];
-        } elseif ($ligne['statut'] === 'retard') {
-            $nbRetards = (int) $ligne['total'];
-        } elseif ($ligne['statut'] === 'absent') {
-            $nbAbsents = (int) $ligne['total'];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $ligne) {
+        $statut = strtolower(trim((string) ($ligne['statut'] ?? '')));
+        $total = (int) ($ligne['total'] ?? 0);
+
+        if ($statut === 'present') {
+            $nbPresents += $total;
+        } elseif ($statut === 'retard') {
+            $nbRetards += $total;
+        } elseif ($statut === 'absent') {
+            $nbAbsents += $total;
         }
     }
 
@@ -55,14 +72,14 @@ if ($role === 'administrateur') {
     }
 }
 
-if ($role === 'formateur') {
+if ($role === 'formateur' && $idFormateur > 0) {
     $stmtEval = $pdo->prepare('
         SELECT COUNT(*)
         FROM evaluation e
         JOIN seance s ON s.idSeance = e.idSeance
         WHERE s.idFormateur = :idFormateur
     ');
-    $stmtEval->execute(['idFormateur' => $idFormateur]);
+    $stmtEval->execute([':idFormateur' => $idFormateur]);
     $nbEvaluations = (int) $stmtEval->fetchColumn();
 
     $stmtNotes = $pdo->prepare('
@@ -72,7 +89,7 @@ if ($role === 'formateur') {
         JOIN seance s ON s.idSeance = e.idSeance
         WHERE s.idFormateur = :idFormateur
     ');
-    $stmtNotes->execute(['idFormateur' => $idFormateur]);
+    $stmtNotes->execute([':idFormateur' => $idFormateur]);
     $notes = $stmtNotes->fetchAll(PDO::FETCH_COLUMN);
 
     $nbNotes = count($notes);
@@ -128,9 +145,7 @@ require __DIR__ . '/../includes/header.php';
             <li>Total : <?= e((string) $totalPresences) ?></li>
         </ul>
     <?php endif; ?>
-<?php endif; ?>
-
-<?php if ($role === 'formateur'): ?>
+<?php elseif ($role === 'formateur'): ?>
     <h2>Indicateurs des évaluations</h2>
     <ul>
         <li>Nombre d'évaluations : <?= e((string) $nbEvaluations) ?></li>
@@ -144,6 +159,8 @@ require __DIR__ . '/../includes/header.php';
             <li>Aucune note saisie pour le moment.</li>
         <?php endif; ?>
     </ul>
+<?php else: ?>
+    <p>Aucune statistique disponible pour ce rôle.</p>
 <?php endif; ?>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

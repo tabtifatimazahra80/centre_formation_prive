@@ -1,7 +1,13 @@
 <?php
+declare(strict_types=1);
+
 session_start();
 require_once __DIR__ . '/../config/config.php';
-require_once __DIR__ . '/../config/db_exemple.php';
+if (file_exists(__DIR__ . '/../config/db.php')) {
+    require_once __DIR__ . '/../config/db.php';
+} else {
+    require_once __DIR__ . '/../config/db_exemple.php';
+}
 require_once __DIR__ . '/../includes/auth.php';
 
 /** @var PDO $pdo */

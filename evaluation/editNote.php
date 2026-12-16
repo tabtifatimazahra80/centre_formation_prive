@@ -50,7 +50,7 @@ if ($selected_eval > 0) {
         SELECT n.idNote AS id_note, n.valeur AS note, u.nom, u.prenom
         FROM note n
         INNER JOIN utilisateur u ON n.idStagiaire = u.idUtilisateur
-        WHERE n.idSeance = :id_eval
+        WHERE n.idEvaluation = :id_eval
         ORDER BY u.nom, u.prenom
     ");
     $stmt->execute([':id_eval' => $selected_eval]);

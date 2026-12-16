@@ -1,14 +1,28 @@
 <?php
+declare(strict_types=1);
+
 session_start();
 require_once __DIR__ . '/../config/config.php';
-require_once __DIR__ . '/../config/db_exemple.php';
+if (file_exists(__DIR__ . '/../config/db.php')) {
+    require_once __DIR__ . '/../config/db.php';
+} else {
+    require_once __DIR__ . '/../config/db_exemple.php';
+}
 require_once __DIR__ . '/../includes/auth.php';
 
+$utilisateur = exiger_connexion();
 /** @var PDO $pdo */
 $pdo = db();
 
 $message = "";
-$idFormateur = $_SESSION['idUtilisateur'] ?? 2;
+$idFormateur = (int) (
+    $utilisateur['idUtilisateur']
+    ?? $utilisateur['id']
+    ?? $_SESSION['idUtilisateur']
+    ?? $_SESSION['user_id']
+    ?? $_SESSION['id']
+    ?? 2
+);
 
 // 1. Enregistrer la nouvelle évaluation
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -18,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $dateSeance = str_replace('T', ' ', $_POST['date_seance'] ?? '') . ':00';
     $typeSeance = $_POST['type_seance'] ?? 'Presentiel';
 
-    if ($intitule !== '' && $idModule > 0 && $idGroupe > 0 && $_POST['date_seance'] !== '') {
+    if ($intitule !== '' && $idModule > 0 && $idGroupe > 0 && $_POST['date_seance'] !== '' && $idFormateur > 0) {
         // Créer la séance liée au module et au groupe
         $stmt = $pdo->prepare("
             INSERT INTO seance (dateSeance, typeSeance, idModule, idGroupe, idFormateur)
