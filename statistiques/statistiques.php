@@ -105,7 +105,7 @@ $titrePage  = 'Statistiques';
 $pageActive = 'statistiques';
 require __DIR__ . '/../includes/header.php';
 ?>
-<h1>Statistiques - Sprint 4</h1>
+<h1>Statistiques</h1>
 
 <?php if ($role === 'administrateur'): ?>
     <h2>Statistiques générales</h2>
