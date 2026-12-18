@@ -4,11 +4,15 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/config.php';
 if (file_exists(__DIR__ . '/../config/db.php')) {
     require_once __DIR__ . '/../config/db.php';
-} else {
+} elseif (file_exists(__DIR__ . '/../config/db_exemple.php')) {
     require_once __DIR__ . '/../config/db_exemple.php';
+} else {
+    http_response_code(500);
+    exit('Fichier de connexion base de données introuvable.');
 }
 require_once __DIR__ . '/../includes/auth.php';
 
+$utilisateur = exiger_connexion();
 /** @var PDO $pdo */
 $pdo = db();
 
@@ -50,7 +54,7 @@ if ($selected_eval > 0) {
         SELECT n.idNote AS id_note, n.valeur AS note, u.nom, u.prenom
         FROM note n
         INNER JOIN utilisateur u ON n.idStagiaire = u.idUtilisateur
-        WHERE n.idSeance = :id_eval
+        WHERE n.idEvaluation = :id_eval
         ORDER BY u.nom, u.prenom
     ");
     $stmt->execute([':id_eval' => $selected_eval]);
