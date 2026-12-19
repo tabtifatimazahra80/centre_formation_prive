@@ -25,8 +25,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $idEtudiant = (int) entree($_POST, 'etudiant');
 
     if ($action === 'ajouter' && $idEtudiant > 0) {
-        $reussi = $affectations->ajouter($idEtudiant, $idGroupe);
-        flash($reussi ? 'succes' : 'erreur', $reussi ? 'Étudiant ajouté au groupe.' : "Impossible d'ajouter cet étudiant.");
+        $statutAjout = $affectations->ajouterAvecResultat($idEtudiant, $idGroupe);
+        switch ($statutAjout) {
+            case 'ajoute':
+                flash('succes', 'Étudiant ajouté au groupe.');
+                break;
+            case 'groupe_complet':
+                flash('erreur', 'Capacité maximale atteinte : impossible d’ajouter un autre étudiant.');
+                break;
+            case 'groupe_introuvable':
+                flash('erreur', 'Groupe introuvable.');
+                break;
+            default:
+                flash('erreur', 'Impossible d’ajouter cet étudiant. Vérifiez qu’il est actif et sans groupe.');
+                break;
+        }
     } elseif ($action === 'retirer' && $idEtudiant > 0) {
         $reussi = $affectations->retirer($idEtudiant, $idGroupe);
         flash($reussi ? 'succes' : 'erreur', $reussi ? 'Étudiant retiré du groupe.' : 'Impossible de retirer cet étudiant.');
@@ -37,6 +50,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $etudiants = $affectations->etudiantsDuGroupe($idGroupe);
 $candidats = $affectations->etudiantsSansGroupe();
+$effectif = count($etudiants);
+$capacite = (int) $groupe['capacite'];
+$placesRestantes = max(0, $capacite - $effectif);
+$groupeComplet = $placesRestantes === 0;
 
 $titrePage  = 'Ajouter ou retirer des étudiants';
 $pageActive = 'groupes';
@@ -45,8 +62,21 @@ require __DIR__ . '/../includes/header.php';
 <h1>Ajouter ou retirer des étudiants</h1>
 <a class="lien-retour" href="<?= e(url('groupes/fiche.php?id=' . $idGroupe)) ?>">‹ Retour au groupe <?= e($groupe['code']) ?></a>
 
+<section class="fiche">
+    <h2>Capacité du groupe <?= e($groupe['code']) ?></h2>
+    <p><strong>Effectif actuel :</strong> <?= $effectif ?> / <?= $capacite ?> étudiant(s)</p>
+    <p><strong>Places disponibles :</strong> <?= $placesRestantes ?></p>
+    <?php if ($groupeComplet): ?>
+        <div class="alerte alerte-erreur" role="status">Ce groupe a atteint sa capacité maximale. Retirez un étudiant avant d'en ajouter un autre.</div>
+    <?php else: ?>
+        <div class="alerte alerte-succes" role="status">Il reste <?= $placesRestantes ?> place(s) dans ce groupe.</div>
+    <?php endif; ?>
+</section>
+
 <h2 class="titre-section">Ajouter un étudiant au groupe <?= e($groupe['code']) ?></h2>
-<?php if ($candidats === []): ?>
+<?php if ($groupeComplet): ?>
+    <p class="sous-titre">L'ajout est désactivé jusqu'à ce qu'une place se libère.</p>
+<?php elseif ($candidats === []): ?>
     <p class="sous-titre">Aucun étudiant sans groupe à ajouter.</p>
 <?php else: ?>
     <form class="formulaire-ligne" method="post" action="<?= e(url('groupes/etudiants.php?id=' . $idGroupe)) ?>">
@@ -67,7 +97,7 @@ require __DIR__ . '/../includes/header.php';
     </form>
 <?php endif; ?>
 
-<h2 class="titre-section">Étudiants du groupe (<?= count($etudiants) ?>)</h2>
+<h2 class="titre-section">Étudiants du groupe (<?= $effectif ?> / <?= $capacite ?>)</h2>
 <div class="defilement-horizontal">
     <table class="tableau">
         <thead>
