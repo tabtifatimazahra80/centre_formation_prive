@@ -2,7 +2,7 @@
 -- Centre de formation : base de donnees (MySQL / MariaDB)
 -- Conforme au diagramme (role, utilisateur, stagiaire,
 -- administrateur, formateur, groupe, module, programmer,
--- seance, cours, evaluation, presence, note)
+-- seance, cours, evaluation, presences, note)
 -- =====================================================
 
 DROP DATABASE IF EXISTS db_centre_formation;
@@ -42,13 +42,14 @@ CREATE TABLE groupe (
 
 -- idGroupe accepte NULL : un stagiaire ajouté depuis le formulaire
 -- (sans groupe) est enregistré sans groupe ; l'affectation se fait plus tard.
+-- ON DELETE SET NULL : si un groupe est supprimé, le stagiaire passe sans groupe.
 CREATE TABLE stagiaire (
   idUtilisateur  INT PRIMARY KEY,
   numInscription VARCHAR(50) NOT NULL UNIQUE,
   dateNaissance  DATE,
   idGroupe       INT NULL,
   CONSTRAINT fk_stagiaire_utilisateur FOREIGN KEY (idUtilisateur) REFERENCES utilisateur(idUtilisateur) ON DELETE CASCADE,
-  CONSTRAINT fk_stagiaire_groupe      FOREIGN KEY (idGroupe)      REFERENCES groupe(idGroupe)
+  CONSTRAINT fk_stagiaire_groupe      FOREIGN KEY (idGroupe)      REFERENCES groupe(idGroupe) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE administrateur (
@@ -90,17 +91,7 @@ CREATE TABLE seance (
   idFormateur INT NOT NULL,
   CONSTRAINT fk_seance_module    FOREIGN KEY (idModule)    REFERENCES module(idModule),
   CONSTRAINT fk_seance_groupe    FOREIGN KEY (idGroupe)    REFERENCES groupe(idGroupe),
-  CONSTRAINT fk_seance_formateur FOREIGN KEY (idFormateur) REFERENCES formateur(idUtilisateur)
-) ENGINE=InnoDB;
-
-CREATE TABLE presence (
-  idPresence     INT AUTO_INCREMENT PRIMARY KEY,
-  statutPresence ENUM('Present','Absent') NOT NULL,
-  idStagiaire    INT NOT NULL,
-  idSeance       INT NOT NULL,
-  UNIQUE (idStagiaire, idSeance),
-  CONSTRAINT fk_presence_stagiaire FOREIGN KEY (idStagiaire) REFERENCES stagiaire(idUtilisateur) ON DELETE CASCADE,
-  CONSTRAINT fk_presence_seance    FOREIGN KEY (idSeance)    REFERENCES seance(idSeance) ON DELETE CASCADE
+  CONSTRAINT fk_seance_formateur FOREIGN KEY (idFormateur) REFERENCES formateur(idUtilisateur) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 CREATE TABLE evaluation (
@@ -125,6 +116,22 @@ CREATE TABLE note (
   CONSTRAINT fk_note_stagiaire  FOREIGN KEY (idStagiaire)  REFERENCES stagiaire(idUtilisateur) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- Table unique de présence (remplace l'ancien doublon 'presence')
+CREATE TABLE IF NOT EXISTS presences (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    seance_id INT NOT NULL,
+    etudiant_id INT NOT NULL,
+    statut ENUM('present', 'absent', 'retard') NOT NULL DEFAULT 'present',
+    remarque VARCHAR(255) DEFAULT NULL,
+    date_enregistrement DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_modification DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_seance_etudiant (seance_id, etudiant_id),
+    CONSTRAINT fk_presences_seance
+        FOREIGN KEY (seance_id) REFERENCES seance(idSeance) ON DELETE CASCADE,
+    CONSTRAINT fk_presences_etudiant
+        FOREIGN KEY (etudiant_id) REFERENCES stagiaire(idUtilisateur) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- =====================================================
 -- DONNEES REELLES (groupe DIA_DEVOWFS_TS_203)
 -- Mot de passe de tous les comptes : Admin@123
@@ -143,7 +150,7 @@ INSERT INTO utilisateur (nom, prenom, email, telephone, motDePasse, statut, idRo
 ('GOUMIH',             'MOHAMED',    'goumih.mohamed@centre.ma',          NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 2),
 ('LAARAJ',             'SALAHEDDINE','laaraj.salaheddine@centre.ma',      NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 2),
 -- Stagiaires
-('EL-MANSOUR', 'HICHAM',            'elmansour.hicham@centre.ma',     NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 1),
+('EL-MANSOUR', 'HICHAM',            'elmansour.hicham@centre.ma',     NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 3),
 ('ABOULFARAJ',   'AYA',             'aboulfaraj.aya@centre.ma',       NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 3),
 ('EL MOUSSABIQ', 'MARWA',           'elmoussabiq.marwa@centre.ma',    NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 3),
 ('EL MOUSSABIQ', 'SAFAE',           'elmoussabiq.safae@centre.ma',    NULL, '$2y$12$xqkMU06e0Zo2SzrUPSa/Hu/EGC6xeiB00MnNg.HlPNv/tQYfwftdS', 'actif', 3),

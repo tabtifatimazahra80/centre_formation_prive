@@ -12,3 +12,6 @@ const ETUDIANTS_PAR_PAGE = 7;
 
 /** Nombre de formateurs affichés par page dans la liste. */
 const FORMATEURS_PAR_PAGE = 7;
+
+/** Nombre de modules affichés par page dans la liste. */
+const MODULES_PAR_PAGE = 7;

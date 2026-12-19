@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-const DB_HOTE = '';
-const DB_PORT = '';
-const DB_NOM = '';
-const DB_UTILISATEUR = '';
+const DB_HOTE = '127.0.0.1';
+const DB_PORT = '3306';
+const DB_NOM = 'db_centre_formation';
+const DB_UTILISATEUR = 'root';
 const DB_MOT_DE_PASSE = '';
 
 /** Retourne l'unique connexion PDO de la requête. */
