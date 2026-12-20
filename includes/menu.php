@@ -23,6 +23,7 @@ function menu_pour_role(string $role): array
                 ['cle' => 'modules',      'libelle' => 'Modules',         'page' => 'modules/liste.php', 'description' => 'Gérer les modules'],
                 ['cle' => 'seances',      'libelle' => 'Séances',         'page' => 'seances/listes.php', 'description' => 'Gérer les séances'],
                 ['cle' => 'presences',    'libelle' => 'Présences',       'page' => 'precence/enregistrer_presences.php', 'description' => 'Gérer les présences'],
+                ['cle' => 'resultats',    'libelle' => 'Résultats',       'page' => 'evaluation/resultats.php', 'description' => 'Consulter les résultats'],
             ];
 
         case 'formateur':
@@ -32,7 +33,8 @@ function menu_pour_role(string $role): array
                 ['cle' => 'presences',    'libelle' => 'Présences',              'page' => 'precence/enregistrer_presences.php'],
                 ['cle' => 'evaluations',  'libelle' => 'Évaluations',            'page' => 'evaluation/creer_evaluation.php'],
                 ['cle' => 'statistiques', 'libelle' => 'Indicateurs évaluations', 'page' => 'statistiques/statistiques.php', 'description' => 'Suivre les performances'], // AJOUT
-            ];
+                ['cle' => 'resultats',    'libelle' => 'Résultats',       'page' => 'evaluation/resultats.php', 'description' => 'Consulter les résultats'],
+                ];
 
         case 'stagiaire':
             return [
