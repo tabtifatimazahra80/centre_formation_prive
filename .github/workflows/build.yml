@@ -15,7 +15,7 @@ jobs:
       - name: Récupérer le code
         uses: actions/checkout@v4
 
-      - name: Installer PHP 8.3 et les extensions
+      - name: Installer PHP 8.4 et les extensions
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.4"
