@@ -1,7 +1,3 @@
-git fetch origin
-git checkout develop
-git pull origin develop
-
 New-Item -ItemType Directory -Force -Path ".github\workflows" | Out-Null
 
 @'
@@ -9,15 +5,10 @@ name: Database CI (MySQL)
 
 on:
   push:
-    branches: [ "develop" ]
-    paths:
-      - "config/centre_formation.sql"
-      - ".github/workflows/database.yml"
+    branches: [ "devlop" ]
   pull_request:
-    branches: [ "develop" ]
-    paths:
-      - "config/centre_formation.sql"
-      - ".github/workflows/database.yml"
+    branches: [ "devlop" ]
+  workflow_dispatch:
 
 jobs:
   test-sql:
@@ -77,8 +68,7 @@ jobs:
             --port=3306 \
             --user=root \
             --default-character-set=utf8mb4 \
-            --binary-mode \
-            "$MYSQL_DATABASE" < "$SQL_FILE"
+            --binary-mode < "$SQL_FILE"
 
       - name: Verify database state (no errors)
         run: |
