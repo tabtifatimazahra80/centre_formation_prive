@@ -14,3 +14,19 @@ jobs:
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
+
+      - name: Installer PHP 8.3 et les extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql, mbstring
+
+      - name: Afficher la version de PHP
+        run: php -v
+
+      - name: Installer les dépendances Composer (si composer.json existe)
+        if: hashFiles('composer.json') != ''
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Compiler l'application (vérifier la syntaxe de tous les fichiers PHP)
+        run: find . -name "*.php" -not -path "./vendor/*" -print0 | xargs -0 -n1 php -l
