@@ -5,3 +5,4 @@
 
 # Configuration locale
 /config/db.php
+/vendor/

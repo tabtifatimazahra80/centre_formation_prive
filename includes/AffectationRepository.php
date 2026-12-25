@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 /**
  * Affectation des étudiants aux groupes (colonne stagiaire.idGroupe).
- * Requêtes préparées.
+ * La capacité est contrôlée dans une transaction en verrouillant le groupe,
+ * afin d'éviter que deux administrateurs dépassent la capacité simultanément.
  */
 final class AffectationRepository
 {
@@ -27,6 +28,15 @@ final class AffectationRepository
         return $stmt->fetchAll();
     }
 
+    /** Nombre actuel d'étudiants affectés au groupe. */
+    public function compterEtudiantsDuGroupe(int $idGroupe): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM stagiaire WHERE idGroupe = :groupe');
+        $stmt->execute([':groupe' => $idGroupe]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     /** Étudiants actifs qui n'ont pas encore de groupe (candidats à l'ajout). */
     public function etudiantsSansGroupe(): array
     {
@@ -39,18 +49,63 @@ final class AffectationRepository
         )->fetchAll();
     }
 
-    /** Ajoute un étudiant actif, sans groupe, au groupe. Retourne false si impossible. */
+    /**
+     * Ajoute un étudiant et retourne un statut explicite :
+     * ajoute, groupe_complet, groupe_introuvable ou etudiant_indisponible.
+     */
+    public function ajouterAvecResultat(int $idEtudiant, int $idGroupe): string
+    {
+        if ($idEtudiant <= 0 || $idGroupe <= 0) {
+            return 'etudiant_indisponible';
+        }
+
+        $this->pdo->beginTransaction();
+
+        try {
+            // Le verrou du groupe sérialise les ajouts au même groupe.
+            $stmt = $this->pdo->prepare(
+                'SELECT capacite FROM groupe WHERE idGroupe = :groupe FOR UPDATE'
+            );
+            $stmt->execute([':groupe' => $idGroupe]);
+            $capacite = $stmt->fetchColumn();
+
+            if ($capacite === false) {
+                $this->pdo->commit();
+                return 'groupe_introuvable';
+            }
+
+            $effectif = $this->compterEtudiantsDuGroupe($idGroupe);
+            if ($effectif >= (int) $capacite) {
+                $this->pdo->commit();
+                return 'groupe_complet';
+            }
+
+            $stmt = $this->pdo->prepare(
+                "UPDATE stagiaire s
+                 INNER JOIN utilisateur u ON u.idUtilisateur = s.idUtilisateur
+                 SET s.idGroupe = :groupe
+                 WHERE s.idUtilisateur = :id
+                   AND s.idGroupe IS NULL
+                   AND u.statut = 'actif'"
+            );
+            $stmt->execute([':groupe' => $idGroupe, ':id' => $idEtudiant]);
+            $ajoute = $stmt->rowCount() > 0;
+
+            $this->pdo->commit();
+
+            return $ajoute ? 'ajoute' : 'etudiant_indisponible';
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** Compatibilité avec l'ancienne méthode : true uniquement si l'ajout réussit. */
     public function ajouter(int $idEtudiant, int $idGroupe): bool
     {
-        $stmt = $this->pdo->prepare(
-            "UPDATE stagiaire s
-             INNER JOIN utilisateur u ON u.idUtilisateur = s.idUtilisateur
-             SET s.idGroupe = :groupe
-             WHERE s.idUtilisateur = :id AND s.idGroupe IS NULL AND u.statut = 'actif'"
-        );
-        $stmt->execute([':groupe' => $idGroupe, ':id' => $idEtudiant]);
-
-        return $stmt->rowCount() > 0;
+        return $this->ajouterAvecResultat($idEtudiant, $idGroupe) === 'ajoute';
     }
 
     /** Retire un étudiant du groupe (il reste dans la base, sans groupe). */

@@ -9,18 +9,25 @@ final class StagiaireRepository
 {
     private const SELECT = 'SELECT u.idUtilisateur AS id, s.numInscription AS matricule,
                                    u.nom, u.prenom, u.email, u.telephone, u.statut,
-                                   s.dateNaissance AS date_naissance
+                                   s.dateNaissance AS date_naissance,
+                                   g.codeGroupe AS groupe_code
                             FROM stagiaire s
-                            INNER JOIN utilisateur u ON u.idUtilisateur = s.idUtilisateur';
+                            INNER JOIN utilisateur u ON u.idUtilisateur = s.idUtilisateur
+                            LEFT JOIN groupe g ON g.idGroupe = s.idGroupe';
 
     public function __construct(private PDO $pdo)
     {
     }
 
-    /** Étudiants correspondant à la recherche (nom, prénom, matricule) et au statut. */
-    public function rechercher(string $recherche, string $statut, int $limite, int $decalage): array
-    {
-        [$where, $parametres] = $this->filtres($recherche, $statut);
+    /** Recherche par nom, prénom, matricule, email ou téléphone, avec filtres. */
+    public function rechercher(
+        string $recherche,
+        string $statut,
+        int $limite,
+        int $decalage,
+        ?int $idGroupe = null
+    ): array {
+        [$where, $parametres] = $this->filtres($recherche, $statut, $idGroupe);
 
         $stmt = $this->pdo->prepare(
             self::SELECT . $where . ' ORDER BY s.numInscription LIMIT :limite OFFSET :decalage'
@@ -35,18 +42,28 @@ final class StagiaireRepository
         return $stmt->fetchAll();
     }
 
-    public function compter(string $recherche, string $statut): int
+    public function compter(string $recherche, string $statut, ?int $idGroupe = null): int
     {
-        [$where, $parametres] = $this->filtres($recherche, $statut);
+        [$where, $parametres] = $this->filtres($recherche, $statut, $idGroupe);
 
         $stmt = $this->pdo->prepare(
             'SELECT COUNT(*)
              FROM stagiaire s
-             INNER JOIN utilisateur u ON u.idUtilisateur = s.idUtilisateur' . $where
+             INNER JOIN utilisateur u ON u.idUtilisateur = s.idUtilisateur
+             LEFT JOIN groupe g ON g.idGroupe = s.idGroupe' . $where
         );
         $stmt->execute($parametres);
 
         return (int) $stmt->fetchColumn();
+    }
+
+    /** Liste simple pour alimenter le filtre par groupe. */
+    public function groupesDisponibles(): array
+    {
+        return $this->pdo->query(
+            'SELECT idGroupe AS id, codeGroupe AS code
+             FROM groupe ORDER BY codeGroupe'
+        )->fetchAll();
     }
 
     public function trouver(int $id): ?array
@@ -128,7 +145,9 @@ final class StagiaireRepository
 
             return $id;
         } catch (Throwable $e) {
-            $this->pdo->rollBack();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             throw $e;
         }
     }
@@ -166,7 +185,9 @@ final class StagiaireRepository
 
             $this->pdo->commit();
         } catch (Throwable $e) {
-            $this->pdo->rollBack();
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             throw $e;
         }
     }
@@ -199,22 +220,32 @@ final class StagiaireRepository
     }
 
     /** Construit la clause WHERE et ses paramètres pour la recherche. */
-    private function filtres(string $recherche, string $statut): array
+    private function filtres(string $recherche, string $statut, ?int $idGroupe): array
     {
         $conditions = [];
         $parametres = [];
 
         if ($recherche !== '') {
             $motif = '%' . addcslashes($recherche, '%_\\') . '%';
-            $conditions[] = '(u.nom LIKE :r1 OR u.prenom LIKE :r2 OR s.numInscription LIKE :r3)';
+            $conditions[] = '(u.nom LIKE :r1 OR u.prenom LIKE :r2 OR s.numInscription LIKE :r3
+                             OR u.email LIKE :r4 OR u.telephone LIKE :r5)';
             $parametres[':r1'] = $motif;
             $parametres[':r2'] = $motif;
             $parametres[':r3'] = $motif;
+            $parametres[':r4'] = $motif;
+            $parametres[':r5'] = $motif;
         }
 
         if ($statut !== 'tous') {
             $conditions[] = 'u.statut = :statut';
             $parametres[':statut'] = $statut;
+        }
+
+        if ($idGroupe === 0) {
+            $conditions[] = 's.idGroupe IS NULL';
+        } elseif ($idGroupe !== null && $idGroupe > 0) {
+            $conditions[] = 's.idGroupe = :id_groupe';
+            $parametres[':id_groupe'] = $idGroupe;
         }
 
         $where = $conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions);

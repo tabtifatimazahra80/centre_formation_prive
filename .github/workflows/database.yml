@@ -1,0 +1,80 @@
+name: Database CI (MySQL)
+
+on:
+  push:
+    branches:
+      - devlop
+  pull_request:
+    branches:
+      - devlop
+  workflow_dispatch:
+
+jobs:
+  test-sql:
+    runs-on: ubuntu-latest
+
+    env:
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_DATABASE: db_centre_formation
+      MYSQL_USER: ci_user
+      MYSQL_PASSWORD: ci_password
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ${{ env.MYSQL_ROOT_PASSWORD }}
+          MYSQL_DATABASE: ${{ env.MYSQL_DATABASE }}
+          MYSQL_USER: ${{ env.MYSQL_USER }}
+          MYSQL_PASSWORD: ${{ env.MYSQL_PASSWORD }}
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -p${MYSQL_ROOT_PASSWORD}"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install MySQL client
+        run: sudo apt-get update && sudo apt-get install -y default-mysql-client
+
+      - name: Wait for MySQL service
+        run: |
+          for i in $(seq 1 30); do
+            if mysqladmin ping -h 127.0.0.1 -P 3306 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent; then
+              echo "MySQL est pret."
+              break
+            fi
+            echo "Attente de MySQL ($i/30)..."
+            sleep 2
+          done
+
+      - name: Execute SQL script
+        run: |
+          set -euo pipefail
+          SQL_FILE="config/centre_formation.sql"
+          if [ ! -f "$SQL_FILE" ]; then
+            echo "ERREUR : $SQL_FILE introuvable."
+            exit 1
+          fi
+          echo "Execution de $SQL_FILE ..."
+          MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql \
+            --host=127.0.0.1 \
+            --port=3306 \
+            --user=root \
+            --default-character-set=utf8mb4 \
+            --binary-mode < "$SQL_FILE"
+
+      - name: Verify database state
+        run: |
+          set -euo pipefail
+          MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql \
+            --host=127.0.0.1 \
+            --port=3306 \
+            --user=root \
+            "$MYSQL_DATABASE" -e "SHOW TABLES; SELECT VERSION();"
+          echo "Verification OK : script SQL execute sans erreur."
