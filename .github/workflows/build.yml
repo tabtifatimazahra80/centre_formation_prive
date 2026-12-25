@@ -1,7 +1,10 @@
 name: Build
 
 on:
-  workflow_dispatch:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [devlop, main]
 
 jobs:
   build:
