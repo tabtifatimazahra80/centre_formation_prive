@@ -18,7 +18,7 @@ jobs:
       - name: Installer PHP 8.3 et les extensions
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.3"
+          php-version: "8.4"
           extensions: pdo_mysql, mbstring
 
       - name: Afficher la version de PHP
