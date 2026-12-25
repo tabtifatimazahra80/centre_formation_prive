@@ -1,0 +1,22 @@
+name: Tests Pédagogie
+
+on:
+  push:
+    branches: [ "main", "devlop", "develop" ]
+  pull_request:
+    branches: [ "main", "devlop", "develop" ]
+
+jobs:
+  lint-php:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+
+      - name: Vérification syntaxe PHP (lint)
+        run: find . -maxdepth 4 -name "*.php" -not -path "./vendor/*" -print0 | xargs -0 -n1 php -l
